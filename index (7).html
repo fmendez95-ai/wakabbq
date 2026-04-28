@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reserva BBQ · Waka</title>
+
+<!-- ═══════════════════════════════════════════════════════════
+     CONFIGURACIÓN FIREBASE
+     1. Ve a https://console.firebase.google.com
+     2. Crea proyecto → Realtime Database → Crear base de datos
+     3. Reglas: { "rules": { ".read": true, ".write": true } }
+     4. Copia tu config aquí abajo
+     ═══════════════════════════════════════════════════════════ -->
+<script type="module">
+  import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+  import { getDatabase, ref, push, remove, onValue } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
+
+  // ▼▼▼ PEGA AQUÍ TU CONFIGURACIÓN DE FIREBASE ▼▼▼
+  const firebaseConfig = {
+    apiKey: "AIzaSyAfzJL_3ZAu0R9eBxm9yPPZpTGfmxd1BBc",
+    authDomain: "bbq-waka.firebaseapp.com",
+    databaseURL: "https://bbq-waka-default-rtdb.europe-west1.firebasedatabase.app",
+    projectId: "bbq-waka",
+    storageBucket: "bbq-waka.firebasestorage.app",
+    messagingSenderId: "221592093596",
+    appId: "1:221592093596:web:9e0e349d48cf0e73577e59"
+  };
+  // ▲▲▲ FIN CONFIGURACIÓN ▲▲▲
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+  const reservasRef = ref(db, 'reservas');
+
+  // Escucha en tiempo real — se actualiza en TODOS los dispositivos al instante
+  onValue(reservasRef, (snapshot) => {
+    const data = snapshot.val();
+    window._reservas = [];
+    window._reservasKeys = {};
+    if (data) {
+      Object.entries(data).forEach(([key, val]) => {
+        window._reservas.push({ ...val, _fbKey: key });
+        window._reservasKeys[val.id] = key;
+      });
+    }
+    window._fbListo = true;
+    if (typeof window._onReservasUpdate === 'function') window._onReservasUpdate();
+  });
+
+  window._fbGuardar = async function(reserva) {
+    await push(reservasRef, reserva);
+  };
+
+  window._fbEliminar = async function(id) {
+    const key = window._reservasKeys[id];
+    if (key) await remove(ref(db, 'reservas/' + key));
+  };
+</script>
+
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap');
+  *{box-sizing:border-box;margin:0;padding:0;}
+  :root{
+    --bg:#f5f2ee;--surface:#fff;--surface2:#f0ece6;--border:#e0d9d0;--border2:#ccc5bb;
+    --text:#1a1714;--text2:#6b6158;--text3:#a09890;
+    --blue:#1a5c9e;--blue-light:#e8f0f9;--blue-dark:#0f3d6e;
+    --orange:#c4621a;--orange-light:#fdf0e6;--orange-border:#f0c090;
+    --red:#b83030;--red-light:#fdeaea;--red-border:#f0b0b0;
+    --green:#3a6e1a;--green-light:#edf5e6;--green-border:#b0d090;
+    --purple:#6a3a9e;--purple-light:#f0eafa;--purple-border:#c9b0f0;
+    --radius:10px;--radius-sm:6px;--shadow:0 1px 3px rgba(0,0,0,0.08),0 4px 16px rgba(0,0,0,0.06);
+  }
+  body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding:1rem;}
+  .app{max-width:600px;margin:0 auto;}
+  .header{text-align:center;padding:2rem 1rem 1.5rem;}
+  .header-icon{font-size:2.5rem;margin-bottom:.5rem;}
+  .header h1{font-size:24px;font-weight:600;letter-spacing:-.3px;}
+  .badge-wrap{margin-top:10px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;}
+  .badge{font-size:11px;font-family:'DM Mono',monospace;padding:3px 10px;border-radius:20px;background:var(--orange-light);color:var(--orange);border:1px solid var(--orange-border);}
+  .fb-status{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-family:'DM Mono',monospace;padding:3px 10px;border-radius:20px;border:1px solid var(--border2);color:var(--text3);background:var(--surface);transition:all .3s;}
+  .fb-status .dot{width:7px;height:7px;border-radius:50%;background:#ccc;flex-shrink:0;transition:background .3s;}
+  .fb-status.conectado{color:var(--green);border-color:var(--green-border);background:var(--green-light);}
+  .fb-status.conectado .dot{background:#4caf50;}
+  .fb-status.error{color:var(--red);border-color:var(--red-border);background:var(--red-light);}
+  .fb-status.error .dot{background:var(--red);}
+  .lang-switch{display:flex;gap:6px;justify-content:center;margin:12px 0 0;}
+  .lang-btn{padding:5px 16px;border-radius:20px;font-size:12px;font-weight:500;cursor:pointer;border:1px solid var(--border2);background:var(--surface);color:var(--text2);transition:all .15s;font-family:'DM Sans',sans-serif;}
+  .lang-btn.active{background:var(--blue);color:#fff;border-color:var(--blue);}
+  .tabs{display:flex;gap:2px;background:var(--surface2);border-radius:var(--radius);padding:4px;margin-bottom:1rem;}
+  .tab{flex:1;padding:8px 12px;font-size:13px;font-weight:500;cursor:pointer;border:none;background:none;color:var(--text2);border-radius:var(--radius-sm);transition:all .15s;font-family:'DM Sans',sans-serif;}
+  .tab.active{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,0.1);}
+  .card{background:var(--surface);border-radius:var(--radius);border:1px solid var(--border);padding:1.25rem;margin-bottom:.75rem;box-shadow:var(--shadow);}
+  .card h2{font-size:15px;font-weight:600;margin-bottom:1rem;}
+  .form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;}
+  .form-group{display:flex;flex-direction:column;gap:5px;margin-bottom:12px;}
+  .form-group label{font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;}
+  input,select{width:100%;padding:9px 12px;font-size:14px;border:1px solid var(--border2);border-radius:var(--radius-sm);background:var(--surface2);color:var(--text);font-family:'DM Sans',sans-serif;transition:border .15s;}
+  select{cursor:pointer;}
+  input:focus,select:focus{outline:none;border-color:var(--blue);background:#fff;box-shadow:0 0 0 3px rgba(26,92,158,.1);}
+  .btn{padding:10px 20px;border-radius:var(--radius-sm);font-size:14px;font-weight:500;cursor:pointer;border:1px solid var(--border2);background:var(--surface);color:var(--text);transition:all .15s;font-family:'DM Sans',sans-serif;}
+  .btn:hover{background:var(--surface2);}
+  .btn-primary{background:var(--blue);color:#fff;border-color:var(--blue);}
+  .btn-primary:hover{background:var(--blue-dark);}
+  .btn-primary:disabled{opacity:.6;cursor:not-allowed;}
+  .btn-excel{background:var(--green);color:#fff;border-color:var(--green);font-size:13px;padding:8px 14px;}
+  .btn-excel:hover{background:#2a5212;}
+  .btn-sm{padding:5px 10px;font-size:12px;}
+  .btn-danger-sm{padding:5px 10px;font-size:12px;color:var(--red);border-color:var(--red-border);background:var(--surface);}
+  .btn-danger-sm:hover{background:var(--red-light);}
+  .alert{padding:10px 14px;border-radius:var(--radius-sm);font-size:13px;margin-bottom:1rem;border:1px solid;}
+  .alert-danger{background:var(--red-light);color:var(--red);border-color:var(--red-border);}
+  .alert-success{background:var(--green-light);color:var(--green);border-color:var(--green-border);}
+  .info-pieza{display:flex;gap:12px;padding:12px 14px;background:var(--blue-light);border:1px solid #b5d0f0;border-radius:var(--radius-sm);margin-top:16px;font-size:12px;color:var(--blue-dark);line-height:1.6;}
+  .info-pieza .icon{font-size:1.4rem;flex-shrink:0;}
+  .info-pieza strong{display:block;font-size:13px;margin-bottom:3px;color:var(--blue);}
+  .info-pieza .sub{font-style:italic;color:var(--blue);opacity:.8;margin-top:2px;font-size:11px;}
+  .accept-box{border:1px solid var(--border2);border-radius:var(--radius-sm);margin-top:16px;overflow:hidden;transition:border-color .2s;}
+  .accept-box.checked{border-color:var(--blue);}
+  .normas-scroll{max-height:180px;overflow-y:auto;padding:12px 14px;background:var(--surface2);font-size:12px;color:var(--text2);line-height:1.7;border-bottom:1px solid var(--border);}
+  .normas-scroll::-webkit-scrollbar{width:4px;}
+  .normas-scroll::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px;}
+  .norma-item{margin-bottom:10px;padding-left:10px;border-left:2px solid var(--border2);}
+  .norma-item:last-child{margin-bottom:0;}
+  .norma-item strong{color:var(--text);}
+  .norma-item.penalizacion{border-left-color:var(--red);}
+  .norma-item.penalizacion strong{color:var(--red);}
+  .norma-en{font-style:italic;color:var(--text3);font-size:11px;margin-top:2px;}
+  .scroll-hint{display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 14px;background:var(--surface2);border-bottom:1px solid var(--border);font-size:11px;color:var(--text3);font-style:italic;transition:all .3s;}
+  .scroll-hint.hidden{opacity:0;pointer-events:none;height:0;padding:0;border:none;}
+  .accept-row{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--surface);transition:opacity .2s;}
+  .accept-row.locked{opacity:.4;pointer-events:none;}
+  .accept-row input[type=checkbox]{width:16px;height:16px;flex-shrink:0;cursor:pointer;accent-color:var(--blue);}
+  .accept-row label{font-size:13px;color:var(--text);cursor:pointer;font-weight:500;}
+  .accept-row label span{font-size:11px;color:var(--text2);font-weight:400;display:block;margin-top:1px;}
+  .date-display{width:100%;padding:9px 12px;font-size:14px;border:1px solid var(--border2);border-radius:var(--radius-sm);background:var(--surface2);cursor:pointer;display:flex;justify-content:space-between;align-items:center;transition:border .15s;}
+  .date-display:hover{border-color:var(--blue);}
+  .mini-cal{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;margin-top:4px;display:none;}
+  .mini-cal.open{display:block;}
+  .cal-nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
+  .cal-nav span{font-size:13px;font-weight:600;}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;}
+  .cal-hdr{text-align:center;font-size:10px;color:var(--text3);font-weight:600;padding:3px 0;text-transform:uppercase;}
+  .cal-day{text-align:center;font-size:12px;padding:5px 2px;border-radius:5px;cursor:pointer;border:1px solid transparent;min-height:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;}
+  .cal-day.empty{cursor:default;}
+  .cal-day.past{color:var(--text3);cursor:not-allowed;}
+  .cal-day.libre{border-color:var(--border);}
+  .cal-day.libre:hover{background:var(--blue-light);border-color:#b5d0f0;}
+  .cal-day.ocupado{background:var(--red-light);color:var(--red);border-color:var(--red-border);cursor:not-allowed;}
+  .cal-day.finde{background:var(--surface2);color:var(--text3);cursor:not-allowed;opacity:.4;}
+  .cal-day.festivo{background:var(--purple-light);color:var(--purple);border-color:var(--purple-border);cursor:not-allowed;}
+  .cal-day.today{border-color:var(--blue);font-weight:600;}
+  .cal-day.selected{background:var(--blue);color:#fff;border-color:var(--blue);}
+  .cal-day .dot{width:3px;height:3px;border-radius:50%;background:var(--red);margin-top:2px;}
+  .cal-day .fest-dot{width:4px;height:4px;border-radius:50%;background:var(--purple);position:absolute;bottom:3px;}
+  .legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+  .legend-item{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--text2);}
+  .legend-dot{width:10px;height:10px;border-radius:2px;flex-shrink:0;}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:1rem;}
+  .stat{background:var(--surface2);border-radius:var(--radius-sm);padding:12px;text-align:center;border:1px solid var(--border);}
+  .stat-num{font-size:24px;font-weight:600;font-family:'DM Mono',monospace;}
+  .stat-label{font-size:11px;color:var(--text2);margin-top:2px;}
+  .admin-login{text-align:center;padding:1.5rem;}
+  .admin-badge{display:inline-block;background:var(--blue-light);color:var(--blue);font-size:11px;padding:3px 10px;border-radius:20px;margin-bottom:10px;font-family:'DM Mono',monospace;}
+  .admin-login p{font-size:13px;color:var(--text2);margin-bottom:1rem;}
+  .reserva-item{display:grid;grid-template-columns:1fr auto;align-items:center;padding:10px 14px;background:var(--surface2);border-radius:var(--radius-sm);border:1px solid var(--border);gap:8px;margin-bottom:8px;}
+  .reserva-fecha{font-size:14px;font-weight:500;}
+  .reserva-meta{font-size:12px;color:var(--text2);margin-top:2px;font-family:'DM Mono',monospace;}
+  .tag{display:inline-block;font-size:10px;padding:2px 7px;border-radius:20px;margin-left:6px;font-weight:500;font-family:'DM Mono',monospace;}
+  .tag-normal{background:var(--blue-light);color:var(--blue);border:1px solid #b5d0f0;}
+  .tag-prevfestivo{background:var(--purple-light);color:var(--purple);border:1px solid var(--purple-border);}
+  .empty-state{text-align:center;padding:2rem;color:var(--text2);font-size:13px;}
+  .tab-content{display:none;}
+  .tab-content.active{display:block;}
+  /* Overlay de carga */
+  .overlay{position:fixed;inset:0;background:rgba(245,242,238,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:9999;}
+  .spinner{width:34px;height:34px;border:3px solid var(--border2);border-top-color:var(--blue);border-radius:50%;animation:spin .7s linear infinite;}
+  .overlay-msg{font-size:14px;color:var(--text2);}
+  .overlay-err{text-align:center;padding:2rem;}
+  .overlay-err .err-icon{font-size:2.5rem;margin-bottom:1rem;}
+  .overlay-err h3{font-size:16px;color:var(--red);margin-bottom:8px;}
+  .overlay-err p{font-size:12px;color:var(--text2);margin-bottom:16px;line-height:1.5;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+</style>
+</head>
+<body>
+
+<!-- Overlay de carga inicial -->
+<div class="overlay" id="overlay">
+  <div class="spinner"></div>
+  <span class="overlay-msg">Conectando con la base de datos…</span>
+</div>
+
+<div class="app">
+  <div class="header">
+    <div class="header-icon">🔥</div>
+    <h1>Waka BBQ</h1>
+    <div class="badge-wrap">
+      <span class="badge">⚡ Pieza calefactora / Heating element</span>
+      <span class="fb-status" id="fb-status"><span class="dot"></span><span id="fb-status-txt">Conectando…</span></span>
+    </div>
+    <div class="lang-switch">
+      <button class="lang-btn active" onclick="setLang('es')">🇪🇸 Español</button>
+      <button class="lang-btn" onclick="setLang('en')">🇬🇧 English</button>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('reservar')" id="tab-btn-reservar">Reservar</button>
+    <button class="tab" onclick="switchTab('admin')" id="tab-btn-admin">Admin</button>
+  </div>
+
+  <div id="tab-reservar" class="tab-content active">
+    <div id="alert-zone"></div>
+    <div class="card">
+      <h2 id="lbl-titulo-form">Nueva reserva</h2>
+      <div class="form-row">
+        <div class="form-group" style="margin-bottom:0;">
+          <label id="lbl-hab">Habitación</label>
+          <select id="habitacion"><option value="">—</option></select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label id="lbl-nombre">Nombre completo</label>
+          <input type="text" id="nombre" placeholder="Tu nombre">
+        </div>
+      </div>
+      <div class="form-group" style="margin-top:12px;margin-bottom:0;">
+        <label id="lbl-fecha">Fecha (L–V, no festivos)</label>
+        <div>
+          <div class="date-display" onclick="toggleCal()" id="date-display">
+            <span id="date-label" style="color:var(--text2);">—</span>
+            <span style="font-size:12px;color:var(--text2);">▾</span>
+          </div>
+          <input type="hidden" id="fecha">
+          <div class="mini-cal" id="mini-cal">
+            <div class="cal-nav">
+              <button class="btn btn-sm" onclick="event.stopPropagation();cambiarMes(-1)">&#8592;</button>
+              <span id="cal-titulo"></span>
+              <button class="btn btn-sm" onclick="event.stopPropagation();cambiarMes(1)">&#8594;</button>
+            </div>
+            <div class="cal-grid" id="cal-headers"></div>
+            <div class="cal-grid" id="cal-grid"></div>
+            <div class="legend">
+              <div class="legend-item"><div class="legend-dot" style="background:var(--red-light);border:1px solid var(--red-border);"></div><span id="leg-ocupado">Reservado</span></div>
+              <div class="legend-item"><div class="legend-dot" style="background:var(--purple-light);border:1px solid var(--purple-border);"></div><span id="leg-festivo">Festivo</span></div>
+              <div class="legend-item"><div class="legend-dot" style="background:var(--surface2);opacity:.4;border:1px solid var(--border);"></div><span id="leg-finde">Fin de semana</span></div>
+              <div class="legend-item"><div class="legend-dot" style="border:2px solid var(--blue);"></div><span id="leg-hoy">Hoy</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="info-pieza">
+        <div class="icon">📦</div>
+        <div>
+          <strong>Pieza calefactora · Heating element</strong>
+          <span>La pieza calefactora se entrega y se devuelve en tu habitación. Cuídala y devuélvela en perfecto estado — el incumplimiento conlleva penalización económica.</span>
+          <div class="sub">The heating element is delivered to and collected from your room. Take care of it and return it in perfect condition — failure to do so will result in an economic penalty.</div>
+        </div>
+      </div>
+
+      <div class="accept-box" id="accept-box">
+        <div class="normas-scroll" id="normas-scroll">
+          <div class="norma-item">
+            <strong>Días disponibles.</strong> Se puede reservar de lunes a viernes. Los fines de semana y festivos oficiales no están disponibles.
+            <div class="norma-en">Available days. Bookings are allowed Monday to Friday. Weekends and public holidays are not available.</div>
+          </div>
+          <div class="norma-item">
+            <strong>Responsable previo a festivo o fin de semana.</strong> La persona que reserve el día inmediatamente anterior a un festivo o fin de semana es responsable de la BBQ y la pieza calefactora hasta la vuelta del periodo no laborable.
+            <div class="norma-en">Responsible before holiday or weekend. The person who books the day immediately before a holiday or weekend is responsible for the BBQ and heating element until the end of the non-working period.</div>
+          </div>
+          <div class="norma-item">
+            <strong>1 reserva por fecha.</strong> Una fecha reservada queda bloqueada para todos los residentes.
+            <div class="norma-en">1 booking per date. A booked date is blocked for all residents.</div>
+          </div>
+          <div class="norma-item">
+            <strong>Pieza calefactora.</strong> Se entrega y recoge en tu habitación. Fue dañada el verano pasado — trátala con cuidado.
+            <div class="norma-en">Heating element. Delivered to and collected from your room. It was damaged last summer — handle with care.</div>
+          </div>
+          <div class="norma-item penalizacion">
+            <strong>⚠️ Penalización económica.</strong> Si la BBQ no se entrega limpia o la pieza calefactora se devuelve en mal estado, se aplicará una penalización económica.
+            <div class="norma-en">⚠️ Economic penalty. If the BBQ is not returned clean or the heating element is returned in poor condition, an economic penalty will be charged.</div>
+          </div>
+          <div class="norma-item">
+            <strong>Acceso.</strong> Solo pueden reservar residentes de las 79 habitaciones de Waka.
+            <div class="norma-en">Access. Only residents of the 79 rooms of Waka may make a booking.</div>
+          </div>
+        </div>
+        <div class="scroll-hint" id="scroll-hint">
+          <span id="lbl-scroll-hint">↓ Desplázate para leer todas las normas</span>
+        </div>
+        <div class="accept-row locked" id="accept-row" onclick="toggleAccept()">
+          <input type="checkbox" id="acepto" onclick="event.stopPropagation();toggleAccept()" disabled>
+          <label for="acepto" onclick="event.stopPropagation();toggleAccept()">
+            <span id="lbl-acepto-main">He leído y acepto las normas de uso</span>
+            <span id="lbl-acepto-sub">I have read and accept the usage rules</span>
+          </label>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" onclick="crearReserva()" style="width:100%;margin-top:12px;" id="btn-reservar">Confirmar reserva</button>
+    </div>
+  </div>
+
+  <div id="tab-admin" class="tab-content">
+    <div id="admin-login-panel">
+      <div class="card admin-login">
+        <span class="admin-badge">Solo administrador · Admin only</span>
+        <p>Introduce la contraseña para ver y gestionar todas las reservas.</p>
+        <input type="password" id="admin-pass" placeholder="Contraseña" style="max-width:240px;margin:0 auto 12px;">
+        <br>
+        <button class="btn btn-primary" onclick="loginAdmin()" style="margin-top:8px;">Entrar</button>
+        <div id="login-error" style="font-size:12px;color:var(--red);margin-top:8px;"></div>
+      </div>
+    </div>
+    <div id="admin-panel" style="display:none;">
+      <div class="stats">
+        <div class="stat"><div class="stat-num" id="stat-total">0</div><div class="stat-label">Reservas totales</div></div>
+        <div class="stat"><div class="stat-num" id="stat-mes">0</div><div class="stat-label">Este mes</div></div>
+        <div class="stat"><div class="stat-num" id="stat-resp">0</div><div class="stat-label">Resp. extenso</div></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <span style="font-size:14px;font-weight:600;">Todas las reservas</span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-excel" onclick="exportarExcel()">⬇ Excel</button>
+          <button class="btn btn-sm" onclick="cerrarAdmin()">Salir</button>
+        </div>
+      </div>
+      <div id="reservas-container"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════
+// ESTADO
+// ══════════════════════════════════════
+var reservas=[];
+var lang='es';
+var calMes=new Date().getMonth();
+var calAnyo=new Date().getFullYear();
+var fechaSeleccionada='';
+var calAbierto=false;
+var aceptado=false;
+var normasLeidas=false;
+var ADMIN_PASS='bbq2024admin';
+
+// ══════════════════════════════════════
+// FESTIVOS
+// ══════════════════════════════════════
+var FESTIVOS={
+  '2025-01-01':1,'2025-01-06':1,'2025-04-17':1,'2025-04-18':1,'2025-05-01':1,'2025-05-02':1,'2025-05-15':1,'2025-07-25':1,'2025-08-15':1,'2025-11-01':1,'2025-11-10':1,'2025-12-06':1,'2025-12-08':1,'2025-12-25':1,
+  '2026-01-01':1,'2026-01-06':1,'2026-04-02':1,'2026-04-03':1,'2026-05-01':1,'2026-05-02':1,'2026-05-15':1,'2026-08-15':1,'2026-10-12':1,'2026-11-02':1,'2026-11-09':1,'2026-12-07':1,'2026-12-08':1,'2026-12-25':1
+};
+
+// ══════════════════════════════════════
+// HABITACIONES
+// ══════════════════════════════════════
+var HABITACIONES=[];
+for(var i=1;i<=19;i++) HABITACIONES.push(String(i).padStart(3,'0'));
+for(var p=1;p<=3;p++) for(var j=1;j<=20;j++) HABITACIONES.push(p+''+String(j).padStart(2,'0'));
+
+// ══════════════════════════════════════
+// TRADUCCIONES
+// ══════════════════════════════════════
+var T={
+  es:{
+    tabReservar:'Reservar',tituloForm:'Nueva reserva',
+    lbHab:'Habitación',lbNombre:'Nombre completo',
+    lbFecha:'Fecha (L–V, no festivos)',lbFechaPh:'Selecciona un día laborable',
+    lbScrollHint:'↓ Desplázate para leer todas las normas',
+    lbAceptoMain:'He leído y acepto las normas de uso',
+    lbAceptoSub:'I have read and accept the usage rules',
+    btnReservar:'Confirmar reserva',
+    legOcupado:'Reservado',legFestivo:'Festivo',legFinde:'Fin de semana',legHoy:'Hoy',
+    errCampos:'Por favor completa todos los campos.',
+    errAcepto:'Debes leer y aceptar las normas antes de reservar.',
+    errHoy:'No puedes reservar para el día de hoy. Elige un día a partir de mañana.',
+    errOcupado:'Esta fecha ya está reservada.',
+    errConexion:'Sin conexión. Inténtalo de nuevo.',
+    okReserva:'Reserva confirmada para ',
+    meses:['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'],
+    dias:['L','M','X','J','V','S','D']
+  },
+  en:{
+    tabReservar:'Book',tituloForm:'New booking',
+    lbHab:'Room',lbNombre:'Full name',
+    lbFecha:'Date (Mon–Fri, no holidays)',lbFechaPh:'Select a working day',
+    lbScrollHint:'↓ Scroll down to read all the rules',
+    lbAceptoMain:'I have read and accept the usage rules',
+    lbAceptoSub:'He leído y acepto las normas de uso',
+    btnReservar:'Confirm booking',
+    legOcupado:'Booked',legFestivo:'Public holiday',legFinde:'Weekend',legHoy:'Today',
+    errCampos:'Please fill in all fields.',
+    errAcepto:'You must read and accept the rules before booking.',
+    errHoy:'You cannot book for today. Please choose a date from tomorrow onwards.',
+    errOcupado:'This date is already booked.',
+    errConexion:'No connection. Please try again.',
+    okReserva:'Booking confirmed for ',
+    meses:['January','February','March','April','May','June','July','August','September','October','November','December'],
+    dias:['M','T','W','T','F','S','S']
+  }
+};
+function t(k){return T[lang][k];}
+
+// ══════════════════════════════════════
+// FIREBASE CALLBACK — TIEMPO REAL
+// Se ejecuta automáticamente en TODOS los dispositivos cuando hay cambios
+// ══════════════════════════════════════
+window._onReservasUpdate=function(){
+  reservas=window._reservas||[];
+
+  // Ocultar overlay la primera vez
+  var ov=document.getElementById('overlay');
+  if(ov) ov.style.display='none';
+
+  // Indicador de conexión
+  var st=document.getElementById('fb-status');
+  var stTxt=document.getElementById('fb-status-txt');
+  if(st){st.className='fb-status conectado';stTxt.textContent='En línea · Live';}
+
+  // Refrescar calendario
+  renderCalendario();
+
+  // Refrescar panel admin si está abierto
+  var ap=document.getElementById('admin-panel');
+  if(ap&&ap.style.display!=='none'){updateAdminStats();renderReservasList();}
+
+  // Si otro usuario reservó la fecha seleccionada, desbloquearla
+  if(fechaSeleccionada&&estaReservado(fechaSeleccionada)){
+    setAlert(t('errOcupado'),'danger');
+    fechaSeleccionada='';
+    document.getElementById('fecha').value='';
+    document.getElementById('date-label').textContent=t('lbFechaPh');
+    document.getElementById('date-label').style.color='var(--text2)';
+  }
+};
+
+// Timeout 10s: si no conecta mostrar error
+setTimeout(function(){
+  if(!window._fbListo){
+    var ov=document.getElementById('overlay');
+    if(ov) ov.innerHTML='<div class="overlay-err"><div class="err-icon">⚠️</div><h3>No se pudo conectar con Firebase</h3><p>Revisa que has rellenado <strong>firebaseConfig</strong> correctamente en el HTML y que las reglas de Realtime Database permiten lectura y escritura.</p><button onclick="location.reload()" class="btn btn-primary">Reintentar</button></div>';
+    var st=document.getElementById('fb-status');
+    var stTxt=document.getElementById('fb-status-txt');
+    if(st){st.className='fb-status error';stTxt.textContent='Sin conexión';}
+  }
+},10000);
+
+// ══════════════════════════════════════
+// HELPERS FECHA
+// ══════════════════════════════════════
+function esFestivo(ds){return !!FESTIVOS[ds];}
+function esFinDeSemana(ds){return [0,6].includes(new Date(ds+'T12:00:00').getDay());}
+function esDiaNoDisponible(ds){return esFinDeSemana(ds)||esFestivo(ds);}
+function esPrevioNoPeriodo(ds){
+  var d=new Date(ds+'T12:00:00');
+  var man=new Date(d);man.setDate(d.getDate()+1);
+  return esDiaNoDisponible(man.toISOString().split('T')[0]);
+}
+function estaReservado(ds){return reservas.some(function(r){return r.fecha===ds;});}
+function formatDS(a,m,d){return a+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');}
+function formatVista(ds){
+  var x=ds.split('-');
+  return parseInt(x[2])+' '+T[lang].meses[parseInt(x[1])-1]+' '+x[0];
+}
+
+// ══════════════════════════════════════
+// UI
+// ══════════════════════════════════════
+function setAlert(msg,type){
+  var z=document.getElementById('alert-zone');
+  z.innerHTML=msg?'<div class="alert alert-'+type+'">'+msg+'</div>':'';
+}
+function setLang(l){
+  lang=l;
+  document.querySelectorAll('.lang-btn').forEach(function(b,i){b.classList.toggle('active',(i===0&&l==='es')||(i===1&&l==='en'));});
+  applyLang();
+}
+function applyLang(){
+  document.getElementById('tab-btn-reservar').textContent=t('tabReservar');
+  document.getElementById('lbl-titulo-form').textContent=t('tituloForm');
+  document.getElementById('lbl-hab').textContent=t('lbHab');
+  document.getElementById('lbl-nombre').textContent=t('lbNombre');
+  document.getElementById('nombre').placeholder=t('lbFechaPh');
+  document.getElementById('lbl-fecha').textContent=t('lbFecha');
+  if(!fechaSeleccionada)document.getElementById('date-label').textContent=t('lbFechaPh');
+  document.getElementById('lbl-scroll-hint').textContent=t('lbScrollHint');
+  document.getElementById('lbl-acepto-main').textContent=t('lbAceptoMain');
+  document.getElementById('lbl-acepto-sub').textContent=t('lbAceptoSub');
+  document.getElementById('btn-reservar').textContent=t('btnReservar');
+  document.getElementById('leg-ocupado').textContent=t('legOcupado');
+  document.getElementById('leg-festivo').textContent=t('legFestivo');
+  document.getElementById('leg-finde').textContent=t('legFinde');
+  document.getElementById('leg-hoy').textContent=t('legHoy');
+  renderCalendario();
+}
+function switchTab(tab){
+  document.querySelectorAll('.tab').forEach(function(el){el.classList.remove('active');});
+  document.querySelectorAll('.tab-content').forEach(function(el){el.classList.remove('active');});
+  document.getElementById('tab-btn-'+tab).classList.add('active');
+  document.getElementById('tab-'+tab).classList.add('active');
+}
+function initHabitaciones(){
+  var sel=document.getElementById('habitacion');
+  HABITACIONES.forEach(function(h){var opt=document.createElement('option');opt.value=h;opt.textContent=h;sel.appendChild(opt);});
+}
+
+// ══════════════════════════════════════
+// CALENDARIO
+// ══════════════════════════════════════
+function toggleCal(){
+  var cal=document.getElementById('mini-cal');
+  calAbierto=!calAbierto;
+  cal.classList.toggle('open',calAbierto);
+  if(calAbierto)renderCalendario();
+}
+function cambiarMes(d){
+  calMes+=d;
+  if(calMes>11){calMes=0;calAnyo++;}
+  else if(calMes<0){calMes=11;calAnyo--;}
+  renderCalendario();
+}
+function renderCalendario(){
+  document.getElementById('cal-titulo').textContent=T[lang].meses[calMes]+' '+calAnyo;
+  document.getElementById('cal-headers').innerHTML=T[lang].dias.map(function(d){return '<div class="cal-hdr">'+d+'</div>';}).join('');
+  var pDia=new Date(calAnyo,calMes,1).getDay();pDia=pDia===0?6:pDia-1;
+  var diasEnMes=new Date(calAnyo,calMes+1,0).getDate();
+  var hoyStr=new Date().toISOString().split('T')[0];
+  var html='';
+  for(var i=0;i<pDia;i++)html+='<div class="cal-day empty"></div>';
+  for(var i=1;i<=diasEnMes;i++){
+    var ds=formatDS(calAnyo,calMes,i);
+    var cl=['cal-day'],ex='';
+    if(ds===hoyStr)cl.push('today');
+    if(ds<=hoyStr)cl.push('past');
+    else{
+      if(esFestivo(ds)){cl.push('festivo');ex='<div class="fest-dot"></div>';}
+      else if(esFinDeSemana(ds))cl.push('finde');
+      else if(estaReservado(ds)){cl.push('ocupado');ex='<div class="dot"></div>';}
+      else cl.push('libre');
+    }
+    if(ds===fechaSeleccionada)cl.push('selected');
+    var ev=cl.includes('libre')?'onclick="seleccionarFecha(\''+ds+'\')"':'';
+    html+='<div class="'+cl.join(' ')+'" '+ev+'>'+i+ex+'</div>';
+  }
+  document.getElementById('cal-grid').innerHTML=html;
+}
+function seleccionarFecha(ds){
+  var hoy=new Date();hoy.setHours(0,0,0,0);
+  var sel=new Date(ds+'T12:00:00');sel.setHours(0,0,0,0);
+  if(sel<=hoy)return;
+  if(estaReservado(ds)){setAlert(t('errOcupado'),'danger');renderCalendario();return;}
+  fechaSeleccionada=ds;
+  document.getElementById('fecha').value=ds;
+  document.getElementById('date-label').textContent=formatVista(ds);
+  document.getElementById('date-label').style.color='var(--text)';
+  toggleCal();
+}
+
+// ══════════════════════════════════════
+// NORMAS SCROLL
+// ══════════════════════════════════════
+function unlockAccept(){
+  document.getElementById('accept-row').classList.remove('locked');
+  document.getElementById('acepto').disabled=false;
+  document.getElementById('scroll-hint').classList.add('hidden');
+  normasLeidas=true;
+}
+function checkScroll(){
+  var b=document.getElementById('normas-scroll');
+  if(Math.ceil(b.scrollTop)+b.clientHeight>=b.scrollHeight-2||b.scrollHeight<=b.clientHeight)unlockAccept();
+}
+document.getElementById('normas-scroll').addEventListener('scroll',checkScroll);
+window.addEventListener('resize',checkScroll);
+setTimeout(checkScroll,300);
+
+function toggleAccept(){
+  if(!normasLeidas)return;
+  var chk=document.getElementById('acepto');
+  chk.checked=!chk.checked;
+  document.getElementById('accept-box').classList.toggle('checked',chk.checked);
+  aceptado=chk.checked;
+}
+
+// ══════════════════════════════════════
+// CREAR RESERVA
+// ══════════════════════════════════════
+async function crearReserva(){
+  if(!window._fbListo){setAlert(t('errConexion'),'danger');return;}
+  var hab=document.getElementById('habitacion').value;
+  var nom=document.getElementById('nombre').value.trim();
+  var ds=document.getElementById('fecha').value;
+  if(!hab||!nom||!ds){setAlert(t('errCampos'),'danger');return;}
+  // No permitir reservar el día de hoy, solo días futuros
+  var hoyDs=new Date();hoyDs.setHours(0,0,0,0);
+  var selDs=new Date(ds+'T12:00:00');selDs.setHours(0,0,0,0);
+  if(selDs<=hoyDs){setAlert(t('errHoy'),'danger');return;}
+  if(!aceptado){setAlert(t('errAcepto'),'danger');return;}
+
+  // Comprobación con datos en tiempo real de Firebase
+  if(estaReservado(ds)){
+    setAlert(t('errOcupado'),'danger');
+    fechaSeleccionada='';
+    document.getElementById('fecha').value='';
+    document.getElementById('date-label').textContent=t('lbFechaPh');
+    document.getElementById('date-label').style.color='var(--text2)';
+    renderCalendario();
+    return;
+  }
+
+  var btn=document.getElementById('btn-reservar');
+  btn.disabled=true;btn.textContent='Guardando…';
+
+  try{
+    var d=new Date();
+    await window._fbGuardar({
+      id:d.getTime().toString(),
+      fecha:ds,
+      habitacion:hab,
+      nombre:nom,
+      timestamp:d.toISOString()
+    });
+    // Firebase onValue actualiza el calendario en todos los dispositivos automáticamente
+
+    var ext='';
+    if(esPrevioNoPeriodo(ds)){
+      var man=new Date(ds+'T12:00:00');man.setDate(man.getDate()+1);
+      ext=esFinDeSemana(man.toISOString().split('T')[0])
+        ?(lang==='es'?'<br>⚠️ Eres responsable durante el fin de semana.':'<br>⚠️ You are responsible during the weekend.')
+        :(lang==='es'?'<br>⚠️ Eres responsable durante el festivo.':'<br>⚠️ You are responsible during the public holiday.');
+    }
+    setAlert(t('okReserva')+formatVista(ds)+ext,'success');
+    document.getElementById('nombre').value='';
+    document.getElementById('fecha').value='';
+    fechaSeleccionada='';
+    document.getElementById('date-label').textContent=t('lbFechaPh');
+    document.getElementById('date-label').style.color='var(--text2)';
+    document.getElementById('acepto').checked=false;
+    document.getElementById('accept-box').classList.remove('checked');
+    aceptado=false;
+  }catch(err){
+    console.error(err);
+    setAlert(t('errConexion'),'danger');
+  }
+  btn.disabled=false;btn.textContent=t('btnReservar');
+}
+
+// ══════════════════════════════════════
+// ADMIN
+// ══════════════════════════════════════
+function loginAdmin(){
+  if(document.getElementById('admin-pass').value===ADMIN_PASS){
+    document.getElementById('admin-login-panel').style.display='none';
+    document.getElementById('admin-panel').style.display='block';
+    updateAdminStats();renderReservasList();
+  }else{document.getElementById('login-error').textContent='Contraseña incorrecta.';}
+}
+function cerrarAdmin(){
+  document.getElementById('admin-login-panel').style.display='block';
+  document.getElementById('admin-panel').style.display='none';
+  document.getElementById('admin-pass').value='';
+  document.getElementById('login-error').textContent='';
+}
+function updateAdminStats(){
+  document.getElementById('stat-total').textContent=reservas.length;
+  var cM=0,cP=0,hm=new Date().toISOString().substring(0,7);
+  reservas.forEach(function(r){if(r.fecha.substring(0,7)===hm)cM++;if(esPrevioNoPeriodo(r.fecha))cP++;});
+  document.getElementById('stat-mes').textContent=cM;
+  document.getElementById('stat-resp').textContent=cP;
+}
+function renderReservasList(){
+  var sorted=reservas.slice().sort(function(a,b){return a.fecha.localeCompare(b.fecha);});
+  document.getElementById('reservas-container').innerHTML=sorted.length
+    ?sorted.map(function(r){
+      var tg=esPrevioNoPeriodo(r.fecha)?'<span class="tag tag-prevfestivo">Resp. Extendido</span>':'<span class="tag tag-normal">Normal</span>';
+      return '<div class="reserva-item"><div><div class="reserva-fecha">'+formatVista(r.fecha)+tg+'</div><div class="reserva-meta">'+r.habitacion+' · '+r.nombre+'</div></div><button class="btn btn-danger-sm" onclick="cancelarReserva(\''+r.id+'\')">✕</button></div>';
+    }).join('')
+    :'<div class="empty-state">No hay reservas registradas.</div>';
+}
+async function cancelarReserva(id){
+  if(!confirm('¿Eliminar esta reserva?'))return;
+  try{await window._fbEliminar(id);}catch(e){alert('Error al eliminar.');}
+}
+function exportarExcel(){
+  if(!reservas.length)return;
+  var sorted=reservas.slice().sort(function(a,b){return a.fecha.localeCompare(b.fecha);});
+  var ds=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+  var csv='\uFEFF'+'Fecha,Día,Habitación,Nombre,Resp.Extendido,Registrado\n';
+  sorted.forEach(function(r){
+    var d=new Date(r.fecha+'T12:00:00');
+    csv+=[r.fecha,ds[d.getDay()],r.habitacion,'"'+r.nombre+'"',esPrevioNoPeriodo(r.fecha)?'Sí':'No','"'+r.timestamp+'"'].join(',')+'\n';
+  });
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));
+  a.download='reservas_bbq_waka_'+new Date().toISOString().split('T')[0]+'.csv';
+  a.click();
+}
+
+document.addEventListener('click',function(e){
+  var cal=document.getElementById('mini-cal'),dis=document.getElementById('date-display');
+  if(calAbierto&&!cal.contains(e.target)&&!dis.contains(e.target))toggleCal();
+});
+
+initHabitaciones();
+applyLang();
+</script>
+</body>
+</html>
